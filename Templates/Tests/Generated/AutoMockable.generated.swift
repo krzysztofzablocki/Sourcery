@@ -1809,6 +1809,41 @@ class StaticMethodProtocolMock: StaticMethodProtocol {
 
 
 }
+class StaticVariablesProtocolMock: StaticVariablesProtocol {
+
+
+    static var company: String?
+    static var name: String {
+        get { return underlyingName }
+        set(value) { underlyingName = value }
+    }
+    static var underlyingName: (String)!
+    static var kids: [String] = []
+    static var titleCallsCount = 0
+    static var titleCalled: Bool {
+        return titleCallsCount > 0
+    }
+
+    static var title: String {
+        get async throws {
+            titleCallsCount += 1
+            if let error = titleThrowableError {
+                throw error
+            }
+            if let titleClosure = titleClosure {
+                return try await titleClosure()
+            } else {
+                return underlyingTitle
+            }
+        }
+    }
+    static var underlyingTitle: String!
+    static var titleThrowableError: Error?
+    static var titleClosure: (() async throws -> String)?
+
+
+
+}
 class SubscriptProtocolMock: SubscriptProtocol {
 
 

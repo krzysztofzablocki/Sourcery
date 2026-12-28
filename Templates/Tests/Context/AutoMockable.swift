@@ -189,6 +189,13 @@ protocol StaticMethodProtocol: AutoMockable {
     static func staticFunction(_: String) -> String
 }
 
+protocol StaticVariablesProtocol: AutoMockable {
+    static var company: String? { get set }
+    static var name: String { get }
+    static var kids: [String] { get }
+    static var title: String { get async throws }
+}
+
 protocol AnyProtocol: AutoMockable {
     var a: any StubProtocol { get }
     var b: (any StubProtocol)? { get }
