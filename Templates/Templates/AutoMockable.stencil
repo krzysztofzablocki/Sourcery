@@ -26,6 +26,7 @@ import {{ import }}
 {% macro accessLevel level %}{% if level != 'internal' %}{{ level }} {% endif %}{% endmacro %}
 
 {% macro staticSpecifier method %}{% if method.isStatic and not method.isInitializer %}static {% endif %}{% endmacro %}
+{% macro staticVariableSpecifier variable %}{% if variable.isStatic %}static {% endif %}{% endmacro %}
 
 {% macro methodThrowableErrorDeclaration method %}
     {% call accessLevel method.accessLevel %}{% call staticSpecifier method %}var {% call swiftifyMethodName method %}ThrowableError: {% if method.throwsTypeName %}({% call getTypeName method.throwsTypeName %})?{% else %}(any Error)?{% endif %}
@@ -169,24 +170,24 @@ import {{ import }}
 {% endmacro %}
 
 {% macro mockOptionalVariable variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}
 {% endmacro %}
 
 {% macro mockNonOptionalArrayOrDictionaryVariable variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} = {% if variable.isArray %}[]{% elif variable.isDictionary %}[:]{% endif %}
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} = {% if variable.isArray %}[]{% elif variable.isDictionary %}[:]{% endif %}
 {% endmacro %}
 
 {% macro mockNonOptionalVariable variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
         get { return {% call underlyingMockedVariableName variable %} }
         set(value) { {% call underlyingMockedVariableName variable %} = value }
     }
     {% set wrappedTypeName %}{% if variable.typeName.isProtocolComposition %}({% call existentialVariableTypeName variable.typeName false %}){% else %}{% call existentialVariableTypeName variable.typeName false %}{% endif %}{% endset %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call underlyingMockedVariableName variable %}: ({% call existentialVariableTypeName wrappedTypeName false %})!
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call underlyingMockedVariableName variable %}: ({% call existentialVariableTypeName wrappedTypeName false %})!
 {% endmacro %}
 
 {% macro variableThrowableErrorDeclaration variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}ThrowableError: {% if variable.throwsTypeName %}({% call getTypeName variable.throwsTypeName %})?{% else %}Error?{% endif %}
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}ThrowableError: {% if variable.throwsTypeName %}({% call getTypeName variable.throwsTypeName %})?{% else %}Error?{% endif %}
 {% endmacro %}
 
 {% macro variableThrowableErrorUsage variable %}
@@ -196,18 +197,18 @@ import {{ import }}
 {% endmacro %}
 
 {% macro variableClosureDeclaration variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call variableClosureName variable %}: (() {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}-> {% call existentialVariableTypeName variable.typeName true %})?
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call variableClosureName variable %}: (() {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}-> {% call existentialVariableTypeName variable.typeName true %})?
 {% endmacro %}
 
 {% macro variableClosureName variable %}{% call mockedVariableName variable %}Closure{% endmacro %}
 
 {% macro mockAsyncOrThrowingVariable variable %}
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}CallsCount = 0
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}Called: Bool {
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}CallsCount = 0
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}Called: Bool {
         return {% call mockedVariableName variable %}CallsCount > 0
     }
 
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
         get {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}{
             {% call mockedVariableName variable %}CallsCount += 1
             {% if variable.throws %}
@@ -220,7 +221,7 @@ import {{ import }}
             }
         }
     }
-    {% call accessLevel variable.readAccess %}{% call staticSpecifier variable %}var {% call underlyingMockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}{{ '!' if not variable.isOptional }}
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call underlyingMockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}{{ '!' if not variable.isOptional }}
     {% if variable.throws %}
         {% call variableThrowableErrorDeclaration variable %}
     {% endif %}
