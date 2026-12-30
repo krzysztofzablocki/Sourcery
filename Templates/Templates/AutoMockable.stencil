@@ -26,6 +26,7 @@ import {{ import }}
 {% macro accessLevel level %}{% if level != 'internal' %}{{ level }} {% endif %}{% endmacro %}
 
 {% macro staticSpecifier method %}{% if method.isStatic and not method.isInitializer %}static {% endif %}{% endmacro %}
+{% macro staticVariableSpecifier variable %}{% if variable.isStatic %}static {% endif %}{% endmacro %}
 
 {% macro methodThrowableErrorDeclaration method %}
     {% call accessLevel method.accessLevel %}{% call staticSpecifier method %}var {% call swiftifyMethodName method %}ThrowableError: {% if method.throwsTypeName %}({% call getTypeName method.throwsTypeName %})?{% else %}(any Error)?{% endif %}
@@ -168,25 +169,44 @@ import {{ import }}
 
 {% endmacro %}
 
+{% macro storedVariable variable name valueType initialValue %}
+    {% if variable.isStatic %}
+    private static let _{{ name }} = LockedValue<{{ valueType | replace:"!$","?","regex" }}>({{ initialValue }})
+    {% call accessLevel variable.readAccess %}static var {{ name }}: {{ valueType }} {
+        get { _{{ name }}.read() }
+        set { _{{ name }}.write(newValue) }
+    }
+    {% else %}
+    {% call accessLevel variable.readAccess %}var {{ name }}{% if initialValue != "0" %}: {{ valueType }}{% endif %}{% if initialValue != "nil" %} = {{ initialValue }}{% endif %}
+    {% endif %}
+{% endmacro %}
+
 {% macro mockOptionalVariable variable %}
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}
+    {% set valueType %}{% call existentialVariableTypeName variable.typeName false %}{% endset %}
+    {% call storedVariable variable variable.name valueType "nil" %}
 {% endmacro %}
 
 {% macro mockNonOptionalArrayOrDictionaryVariable variable %}
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} = {% if variable.isArray %}[]{% elif variable.isDictionary %}[:]{% endif %}
+    {% set valueType %}{% call existentialVariableTypeName variable.typeName false %}{% endset %}
+    {% set empty %}{% if variable.isArray %}[]{% else %}[:]{% endif %}{% endset %}
+    {% call storedVariable variable variable.name valueType empty %}
 {% endmacro %}
 
 {% macro mockNonOptionalVariable variable %}
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
         get { return {% call underlyingMockedVariableName variable %} }
         set(value) { {% call underlyingMockedVariableName variable %} = value }
     }
     {% set wrappedTypeName %}{% if variable.typeName.isProtocolComposition %}({% call existentialVariableTypeName variable.typeName false %}){% else %}{% call existentialVariableTypeName variable.typeName false %}{% endif %}{% endset %}
-    {% call accessLevel variable.readAccess %}var {% call underlyingMockedVariableName variable %}: ({% call existentialVariableTypeName wrappedTypeName false %})!
+    {% set fieldName %}{% call underlyingMockedVariableName variable %}{% endset %}
+    {% set valueType %}({% call existentialVariableTypeName wrappedTypeName false %})!{% endset %}
+    {% call storedVariable variable fieldName valueType "nil" %}
 {% endmacro %}
 
 {% macro variableThrowableErrorDeclaration variable %}
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}ThrowableError: {% if variable.throwsTypeName %}({% call getTypeName variable.throwsTypeName %})?{% else %}Error?{% endif %}
+    {% set fieldName %}{% call mockedVariableName variable %}ThrowableError{% endset %}
+    {% set valueType %}{% if variable.throwsTypeName %}({% call getTypeName variable.throwsTypeName %})?{% else %}Error?{% endif %}{% endset %}
+    {% call storedVariable variable fieldName valueType "nil" %}
 {% endmacro %}
 
 {% macro variableThrowableErrorUsage variable %}
@@ -196,20 +216,23 @@ import {{ import }}
 {% endmacro %}
 
 {% macro variableClosureDeclaration variable %}
-    {% call accessLevel variable.readAccess %}var {% call variableClosureName variable %}: (() {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}-> {% call existentialVariableTypeName variable.typeName true %})?
+    {% set fieldName %}{% call variableClosureName variable %}{% endset %}
+    {% set valueType %}(() {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}-> {% call existentialVariableTypeName variable.typeName true %})?{% endset %}
+    {% call storedVariable variable fieldName valueType "nil" %}
 {% endmacro %}
 
 {% macro variableClosureName variable %}{% call mockedVariableName variable %}Closure{% endmacro %}
 
 {% macro mockAsyncOrThrowingVariable variable %}
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}CallsCount = 0
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}Called: Bool {
+    {% set countName %}{% call mockedVariableName variable %}CallsCount{% endset %}
+    {% call storedVariable variable countName "Int" "0" %}
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}Called: Bool {
         return {% call mockedVariableName variable %}CallsCount > 0
     }
 
-    {% call accessLevel variable.readAccess %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
+    {% call accessLevel variable.readAccess %}{% call staticVariableSpecifier variable %}var {% call mockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %} {
         get {% if variable.isAsync %}async {% endif %}{% if variable.throws %}{% call throwsSpecifier variable %} {% endif %}{
-            {% call mockedVariableName variable %}CallsCount += 1
+            {% if variable.isStatic %}_{{ countName }}.increment(){% else %}{{ countName }} += 1{% endif %}
             {% if variable.throws %}
             {% call variableThrowableErrorUsage variable %}
             {% endif %}
@@ -220,11 +243,13 @@ import {{ import }}
             }
         }
     }
-    {% call accessLevel variable.readAccess %}var {% call underlyingMockedVariableName variable %}: {% call existentialVariableTypeName variable.typeName false %}{{ '!' if not variable.isOptional }}
+    {% set fieldName %}{% call underlyingMockedVariableName variable %}{% endset %}
+    {% set valueType %}{% call existentialVariableTypeName variable.typeName false %}{{ '!' if not variable.isOptional }}{% endset %}
+    {% call storedVariable variable fieldName valueType "nil" %}
     {% if variable.throws %}
         {% call variableThrowableErrorDeclaration variable %}
     {% endif %}
-    {% call variableClosureDeclaration method %}
+    {% call variableClosureDeclaration variable %}
 {% endmacro %}
 
 {% macro underlyingMockedVariableName variable %}underlying{{ variable.name|upperFirstLetter }}{% endmacro %}
@@ -395,13 +420,44 @@ import {{ import }}
 
     {% if type.accessLevel == "public" %}public init() {}{% endif %}
 
+{% if type.allVariables|static|!definedInExtension|count != 0 %}
+    private final class LockedValue<Value>: @unchecked Sendable {
+        private let lock = NSRecursiveLock()
+        private var value: Value
+
+        init(_ value: Value) { self.value = value }
+
+        func read() -> Value { lock.withLock { value } }
+        func write(_ newValue: Value) { lock.withLock { value = newValue } }
+        func increment() where Value == Int { lock.withLock { value += 1 } }
+    }
+
+{% endif %}
 {% for variable in type.allVariables|!definedInExtension %}
     {% if variable.isAsync or variable.throws %}{% call mockAsyncOrThrowingVariable variable %}{% elif variable.isOptional %}{% call mockOptionalVariable variable %}{% elif variable.isArray or variable.isDictionary %}{% call mockNonOptionalArrayOrDictionaryVariable variable %}{% else %}{% call mockNonOptionalVariable variable %}{% endif %}
 {% endfor %}
 
-{% if type.allMethods|static|count != 0 and type.allMethods|initializer|count != type.allMethods|static|count %}
+{% if type.allMethods|static|!initializer|!definedInExtension|count != 0 or type.allVariables|static|!definedInExtension|count != 0 %}
     {% call accessLevel type.accessLevel %}static func reset()
     {
+    {% for variable in type.allVariables|static|!definedInExtension %}
+        {% if variable.isAsync or variable.throws %}
+        {{ variable.name }}CallsCount = 0
+        {{ variable.name }}Closure = nil
+        {% if variable.throws %}
+        {{ variable.name }}ThrowableError = nil
+        {% endif %}
+        {% call underlyingMockedVariableName variable %} = nil
+        {% elif variable.isOptional %}
+        {{ variable.name }} = nil
+        {% elif variable.isArray %}
+        {{ variable.name }} = []
+        {% elif variable.isDictionary %}
+        {{ variable.name }} = [:]
+        {% else %}
+        {% call underlyingMockedVariableName variable %} = nil
+        {% endif %}
+    {% endfor %}
     {% for method in type.allMethods|static|!definedInExtension %}
         {% call resetMethod method %}
     {% endfor %}
