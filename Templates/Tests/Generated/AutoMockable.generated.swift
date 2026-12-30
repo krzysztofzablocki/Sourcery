@@ -91,6 +91,100 @@ class AnnotatedProtocolMock: AnnotatedProtocol {
 
 
 }
+class AnyClosureProtocolMock: AnyClosureProtocol {
+
+
+    var completionHandler: (((Any?, (any Error)?) -> Void)?)
+
+
+    //MARK: - evaluateJavaScript
+
+    var evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidCallsCount = 0
+    var evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidCalled: Bool {
+        return evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidCallsCount > 0
+    }
+    var evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidReceivedArguments: (javaScriptString: String, completionHandler: ((@MainActor @Sendable (Any?, (any Error)?) -> Void))?)?
+    var evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidReceivedInvocations: [(javaScriptString: String, completionHandler: ((@MainActor @Sendable (Any?, (any Error)?) -> Void))?)] = []
+    var evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidClosure: ((String, ((@MainActor @Sendable (Any?, (any Error)?) -> Void))?) -> Void)?
+
+    func evaluateJavaScript(_ javaScriptString: String, completionHandler: (((@MainActor @Sendable (Any?, (any Error)?) -> Void))?)) {
+        evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidCallsCount += 1
+        evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidReceivedArguments = (javaScriptString: javaScriptString, completionHandler: completionHandler)
+        evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidReceivedInvocations.append((javaScriptString: javaScriptString, completionHandler: completionHandler))
+        evaluateJavaScriptJavaScriptStringStringCompletionHandlerMainActorSendableAnyAnyErrorVoidVoidClosure?(javaScriptString, completionHandler)
+    }
+
+    //MARK: - evaluate
+
+    var evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidCallsCount = 0
+    var evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidCalled: Bool {
+        return evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidCallsCount > 0
+    }
+    var evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidReceivedCompletionHandler: ((((Any?, (any Swift.Error)?) -> Void)))?
+    var evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidReceivedInvocations: [((((Any?, (any Swift.Error)?) -> Void)))?] = []
+    var evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidClosure: (((((Any?, (any Swift.Error)?) -> Void))?) -> Void)?
+
+    func evaluate(completionHandler: ((((Any?, (any Swift.Error)?) -> Void))?)) {
+        evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidCallsCount += 1
+        evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidReceivedCompletionHandler = completionHandler
+        evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidReceivedInvocations.append(completionHandler)
+        evaluateCompletionHandlerAnyAnySwiftErrorVoidVoidClosure?(completionHandler)
+    }
+
+    //MARK: - load
+
+    var loadCompletionHandlerEscapingAnyAnyErrorVoidVoidCallsCount = 0
+    var loadCompletionHandlerEscapingAnyAnyErrorVoidVoidCalled: Bool {
+        return loadCompletionHandlerEscapingAnyAnyErrorVoidVoidCallsCount > 0
+    }
+    var loadCompletionHandlerEscapingAnyAnyErrorVoidVoidReceivedCompletionHandler: (((Any?, (any Error)?) -> Void))?
+    var loadCompletionHandlerEscapingAnyAnyErrorVoidVoidReceivedInvocations: [(((Any?, (any Error)?) -> Void))] = []
+    var loadCompletionHandlerEscapingAnyAnyErrorVoidVoidClosure: ((@escaping (Any?, (any Error)?) -> Void) -> Void)?
+
+    func load(completionHandler: (@escaping (Any?, (any Error)?) -> Void)) {
+        loadCompletionHandlerEscapingAnyAnyErrorVoidVoidCallsCount += 1
+        loadCompletionHandlerEscapingAnyAnyErrorVoidVoidReceivedCompletionHandler = completionHandler
+        loadCompletionHandlerEscapingAnyAnyErrorVoidVoidReceivedInvocations.append(completionHandler)
+        loadCompletionHandlerEscapingAnyAnyErrorVoidVoidClosure?(completionHandler)
+    }
+
+    //MARK: - fetch
+
+    var fetchCompletionHandlerEscapingAnyErrorIntVoidVoidCallsCount = 0
+    var fetchCompletionHandlerEscapingAnyErrorIntVoidVoidCalled: Bool {
+        return fetchCompletionHandlerEscapingAnyErrorIntVoidVoidCallsCount > 0
+    }
+    var fetchCompletionHandlerEscapingAnyErrorIntVoidVoidReceivedCompletionHandler: (((any Error, Int?) -> Void))?
+    var fetchCompletionHandlerEscapingAnyErrorIntVoidVoidReceivedInvocations: [(((any Error, Int?) -> Void))] = []
+    var fetchCompletionHandlerEscapingAnyErrorIntVoidVoidClosure: ((@escaping (any Error, Int?) -> Void) -> Void)?
+
+    func fetch(completionHandler: (@escaping (any Error, Int?) -> Void)) {
+        fetchCompletionHandlerEscapingAnyErrorIntVoidVoidCallsCount += 1
+        fetchCompletionHandlerEscapingAnyErrorIntVoidVoidReceivedCompletionHandler = completionHandler
+        fetchCompletionHandlerEscapingAnyErrorIntVoidVoidReceivedInvocations.append(completionHandler)
+        fetchCompletionHandlerEscapingAnyErrorIntVoidVoidClosure?(completionHandler)
+    }
+
+    //MARK: - transform
+
+    var transformCompletionHandlerEscapingAnyIntAnyErrorVoidCallsCount = 0
+    var transformCompletionHandlerEscapingAnyIntAnyErrorVoidCalled: Bool {
+        return transformCompletionHandlerEscapingAnyIntAnyErrorVoidCallsCount > 0
+    }
+    var transformCompletionHandlerEscapingAnyIntAnyErrorVoidReceivedCompletionHandler: (((Any?, Int) -> (any Error)?))?
+    var transformCompletionHandlerEscapingAnyIntAnyErrorVoidReceivedInvocations: [(((Any?, Int) -> (any Error)?))] = []
+    var transformCompletionHandlerEscapingAnyIntAnyErrorVoidClosure: ((@escaping (Any?, Int) -> (any Error)?) -> Void)?
+
+    func transform(completionHandler: (@escaping (Any?, Int) -> (any Error)?)) {
+        transformCompletionHandlerEscapingAnyIntAnyErrorVoidCallsCount += 1
+        transformCompletionHandlerEscapingAnyIntAnyErrorVoidReceivedCompletionHandler = completionHandler
+        transformCompletionHandlerEscapingAnyIntAnyErrorVoidReceivedInvocations.append(completionHandler)
+        transformCompletionHandlerEscapingAnyIntAnyErrorVoidClosure?(completionHandler)
+    }
+
+
+}
+
 class AnyProtocolMock: AnyProtocol {
 
 
@@ -1209,9 +1303,9 @@ class MultiExistentialArgumentsClosureProtocolMock: MultiExistentialArgumentsClo
     var executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidCalled: Bool {
         return executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidCallsCount > 0
     }
-    var executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidClosure: ((((any StubWithSomeNameProtocol)?, (any StubWithSomeNameProtocol)) -> (any StubWithSomeNameProtocol)?) -> Void)?
+    var executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidClosure: ((((any StubWithSomeNameProtocol)?, any StubWithSomeNameProtocol) -> (any StubWithSomeNameProtocol)?) -> Void)?
 
-    func execute(completion: (((any StubWithSomeNameProtocol)?, (any StubWithSomeNameProtocol)) -> (any StubWithSomeNameProtocol)?)) {
+    func execute(completion: (((any StubWithSomeNameProtocol)?, any StubWithSomeNameProtocol) -> (any StubWithSomeNameProtocol)?)) {
         executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidCallsCount += 1
         executeCompletionAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolAnyStubWithSomeNameProtocolVoidClosure?(completion)
     }
