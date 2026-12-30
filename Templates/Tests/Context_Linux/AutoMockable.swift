@@ -194,6 +194,8 @@ protocol StaticVariablesProtocol: AutoMockable {
     static var company: String? { get set }
     static var name: String { get }
     static var kids: [String] { get }
+    static var scores: [String: Int] { get set }
+    static var nickname: String? { get async }
     static var title: String { get async throws }
 }
 

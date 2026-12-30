@@ -1812,21 +1812,82 @@ class StaticMethodProtocolMock: StaticMethodProtocol {
 class StaticVariablesProtocolMock: StaticVariablesProtocol {
 
 
-    static var company: String?
+    private final class LockedValue<Value>: @unchecked Sendable {
+        private let lock = NSRecursiveLock()
+        private var value: Value
+
+        init(_ value: Value) { self.value = value }
+
+        func read() -> Value { lock.withLock { value } }
+        func write(_ newValue: Value) { lock.withLock { value = newValue } }
+        func increment() where Value == Int { lock.withLock { value += 1 } }
+    }
+
+    private static let _company = LockedValue<String?>(nil)
+    static var company: String? {
+        get { _company.read() }
+        set { _company.write(newValue) }
+    }
     static var name: String {
         get { return underlyingName }
         set(value) { underlyingName = value }
     }
-    static var underlyingName: (String)!
-    static var kids: [String] = []
-    static var titleCallsCount = 0
+    private static let _underlyingName = LockedValue<(String)?>(nil)
+    static var underlyingName: (String)! {
+        get { _underlyingName.read() }
+        set { _underlyingName.write(newValue) }
+    }
+    private static let _kids = LockedValue<[String]>([])
+    static var kids: [String] {
+        get { _kids.read() }
+        set { _kids.write(newValue) }
+    }
+    private static let _scores = LockedValue<[String: Int]>([:])
+    static var scores: [String: Int] {
+        get { _scores.read() }
+        set { _scores.write(newValue) }
+    }
+    private static let _nicknameCallsCount = LockedValue<Int>(0)
+    static var nicknameCallsCount: Int {
+        get { _nicknameCallsCount.read() }
+        set { _nicknameCallsCount.write(newValue) }
+    }
+    static var nicknameCalled: Bool {
+        return nicknameCallsCount > 0
+    }
+
+    static var nickname: String? {
+        get async {
+            _nicknameCallsCount.increment()
+            if let nicknameClosure = nicknameClosure {
+                return await nicknameClosure()
+            } else {
+                return underlyingNickname
+            }
+        }
+    }
+    private static let _underlyingNickname = LockedValue<String?>(nil)
+    static var underlyingNickname: String? {
+        get { _underlyingNickname.read() }
+        set { _underlyingNickname.write(newValue) }
+    }
+    private static let _nicknameClosure = LockedValue<(() async -> String?)?>(nil)
+    static var nicknameClosure: (() async -> String?)? {
+        get { _nicknameClosure.read() }
+        set { _nicknameClosure.write(newValue) }
+    }
+    private static let _titleCallsCount = LockedValue<Int>(0)
+    static var titleCallsCount: Int {
+        get { _titleCallsCount.read() }
+        set { _titleCallsCount.write(newValue) }
+    }
     static var titleCalled: Bool {
         return titleCallsCount > 0
     }
 
     static var title: String {
         get async throws {
-            titleCallsCount += 1
+            _titleCallsCount.increment()
             if let error = titleThrowableError {
                 throw error
             }
@@ -1837,10 +1898,36 @@ class StaticVariablesProtocolMock: StaticVariablesProtocol {
             }
         }
     }
-    static var underlyingTitle: String!
-    static var titleThrowableError: Error?
-    static var titleClosure: (() async throws -> String)?
+    private static let _underlyingTitle = LockedValue<String?>(nil)
+    static var underlyingTitle: String! {
+        get { _underlyingTitle.read() }
+        set { _underlyingTitle.write(newValue) }
+    }
+    private static let _titleThrowableError = LockedValue<Error?>(nil)
+    static var titleThrowableError: Error? {
+        get { _titleThrowableError.read() }
+        set { _titleThrowableError.write(newValue) }
+    }
+    private static let _titleClosure = LockedValue<(() async throws -> String)?>(nil)
+    static var titleClosure: (() async throws -> String)? {
+        get { _titleClosure.read() }
+        set { _titleClosure.write(newValue) }
+    }
 
+    static func reset()
+    {
+        company = nil
+        underlyingName = nil
+        kids = []
+        scores = [:]
+        nicknameCallsCount = 0
+        nicknameClosure = nil
+        underlyingNickname = nil
+        titleCallsCount = 0
+        titleClosure = nil
+        titleThrowableError = nil
+        underlyingTitle = nil
+    }
 
 
 }
