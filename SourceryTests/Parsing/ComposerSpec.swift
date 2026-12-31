@@ -1884,6 +1884,169 @@ class ParserComposerSpec: QuickSpec {
                         let actualTypeName = (actualProtocol as? SourceryProtocol)?.associatedTypes.first?.value.typeName?.actualTypeName
                         expect(actualTypeName).to(equal(givenTypealias.actualTypeName))
                     }
+
+                    context("when associated type name collides with another type") {
+                        it("does not resolve array, property, dictionary, or optional of an unrelated struct to Any") {
+                            let code = """
+                                protocol AProtocol {
+                                    associatedtype Item
+                                }
+
+                                struct AStruct {
+                                    let items: [Item]
+                                    let item: Item
+                                    let map: [String: Item]
+                                    let opt: Item?
+                                }
+
+                                struct Item {}
+                            """
+
+                            let types = parse(code)
+                            let aStruct = types.first(where: { $0.name == "AStruct" })
+
+                            let items = aStruct?.variables.first(where: { $0.name == "items" })
+                            expect(items?.typeName.array?.name).to(equal("[Item]"))
+                            expect(items?.typeName.array?.elementTypeName.name).to(equal("Item"))
+                            expect(items?.typeName.array?.asSource).to(equal("[Item]"))
+                            expect(items?.typeName.array?.asGeneric.asSource).to(equal("Array<Item>"))
+                            expect(items?.typeName.array?.elementType?.name).to(equal("Item"))
+
+                            let item = aStruct?.variables.first(where: { $0.name == "item" })
+                            expect(item?.typeName.name).to(equal("Item"))
+                            expect(item?.type?.name).to(equal("Item"))
+
+                            let map = aStruct?.variables.first(where: { $0.name == "map" })
+                            expect(map?.typeName.dictionary?.valueTypeName.name).to(equal("Item"))
+                            expect(map?.typeName.dictionary?.valueType?.name).to(equal("Item"))
+
+                            let opt = aStruct?.variables.first(where: { $0.name == "opt" })
+                            expect(opt?.typeName.unwrappedTypeName).to(equal("Item"))
+                            expect(opt?.type?.name).to(equal("Item"))
+                        }
+
+                        it("does not resolve array or property in a module-scoped struct to Any") {
+                            let code = """
+                                protocol AProtocol {
+                                    associatedtype Item
+                                }
+
+                                struct AStruct {
+                                    let items: [Item]
+                                    let item: Item
+                                    let map: [String: Item]
+                                    let opt: Item?
+                                }
+
+                                struct Item {}
+                            """
+
+                            let parserResult = try! makeParser(for: code, module: "App").parse()
+                            let types = Composer.uniqueTypesAndFunctions(parserResult).types
+                            let aStruct = types.first(where: { $0.name == "AStruct" })
+
+                            let items = aStruct?.variables.first(where: { $0.name == "items" })
+                            expect(items?.typeName.array?.name).to(equal("[App.Item]"))
+                            expect(items?.typeName.array?.elementTypeName.name).to(equal("App.Item"))
+                            expect(items?.typeName.array?.asSource).to(equal("[App.Item]"))
+                            expect(items?.typeName.array?.asGeneric.asSource).to(equal("Array<App.Item>"))
+                            expect(items?.typeName.array?.elementType?.name).to(equal("Item"))
+
+                            let item = aStruct?.variables.first(where: { $0.name == "item" })
+                            expect(item?.type?.name).to(equal("Item"))
+
+                            let map = aStruct?.variables.first(where: { $0.name == "map" })
+                            expect(map?.typeName.dictionary?.valueType?.name).to(equal("Item"))
+
+                            let opt = aStruct?.variables.first(where: { $0.name == "opt" })
+                            expect(opt?.type?.name).to(equal("Item"))
+                        }
+
+                        it("does not resolve external or nested type with same name as associated type to Any") {
+                            let code = """
+                                protocol AProtocol {
+                                    associatedtype Item
+                                    associatedtype ExternalItem
+                                }
+
+                                struct AStruct {
+                                    struct Item {}
+                                    let nestedItems: [Item]
+                                    let externalItems: [ExternalItem]
+                                }
+                            """
+
+                            let types = parse(code)
+                            let aStruct = types.first(where: { $0.name == "AStruct" })
+
+                            let nestedItems = aStruct?.variables.first(where: { $0.name == "nestedItems" })
+                            expect(nestedItems?.typeName.array?.name).to(equal("[AStruct.Item]"))
+                            expect(nestedItems?.typeName.array?.elementTypeName.name).to(equal("AStruct.Item"))
+                            expect(nestedItems?.typeName.array?.elementType?.name).to(equal("AStruct.Item"))
+
+                            let externalItems = aStruct?.variables.first(where: { $0.name == "externalItems" })
+                            expect(externalItems?.typeName.array?.name).to(equal("[ExternalItem]"))
+                            expect(externalItems?.typeName.array?.elementTypeName.name).to(equal("ExternalItem"))
+                            expect(externalItems?.typeName.array?.elementType).to(beNil())
+                        }
+
+                        it("still resolves associated type inside declaring protocol and sub-protocols") {
+                            let code = """
+                                protocol AProtocol {
+                                    associatedtype Item: Equatable
+                                    var items: [Item] { get }
+                                    func get() -> Item
+                                }
+
+                                protocol BProtocol: AProtocol {
+                                    var subItems: [Item] { get }
+                                    func getSub() -> Item
+                                }
+
+                                protocol CProtocol {
+                                    associatedtype Item: Hashable
+                                    func getOther() -> Item
+                                }
+
+                                struct Item {}
+                            """
+
+                            let types = parse(code)
+                            let aProtocol = types.first(where: { $0.name == "AProtocol" })
+                            let bProtocol = types.first(where: { $0.name == "BProtocol" })
+                            let cProtocol = types.first(where: { $0.name == "CProtocol" })
+
+                            expect(aProtocol?.variables.first?.typeName.array?.elementTypeName.name).to(equal("Equatable"))
+                            expect(aProtocol?.methods.first?.returnTypeName.actualTypeName?.name).to(equal("Equatable"))
+
+                            expect(bProtocol?.variables.first?.typeName.array?.elementTypeName.name).to(equal("Equatable"))
+                            expect(bProtocol?.methods.first?.returnTypeName.actualTypeName?.name).to(equal("Equatable"))
+
+                            expect(cProtocol?.methods.first?.returnTypeName.actualTypeName?.name).to(equal("Hashable"))
+                        }
+
+                        it("resolves conforming struct typealias for associated type properly") {
+                            let code = """
+                                protocol AProtocol {
+                                    associatedtype Item
+                                }
+
+                                struct RealItem {}
+
+                                struct AStruct: AProtocol {
+                                    typealias Item = RealItem
+                                    let items: [Item]
+                                }
+                            """
+
+                            let types = parse(code)
+                            let aStruct = types.first(where: { $0.name == "AStruct" })
+                            let items = aStruct?.variables.first(where: { $0.name == "items" })
+                            expect(items?.typeName.array?.name).to(equal("[RealItem]"))
+                            expect(items?.typeName.array?.elementTypeName.name).to(equal("RealItem"))
+                            expect(items?.typeName.array?.elementType?.name).to(equal("RealItem"))
+                        }
+                    }
                 }
 
                 context("given nested type") {
