@@ -13,7 +13,6 @@ internal struct ParserResultsComposed {
     let parsedTypes: [Type]
     let functions: [SourceryMethod]
     let resolvedTypealiases: [String: Typealias]
-    let associatedTypes: [String: AssociatedType]
     let unresolvedTypealiases: [String: Typealias]
 
     init(parserResult: FileParserResult) {
@@ -24,7 +23,6 @@ internal struct ParserResultsComposed {
         let aliases = Self.typealiases(parserResult)
         resolvedTypealiases = aliases.resolved
         unresolvedTypealiases = aliases.unresolved
-        associatedTypes = Self.extractAssociatedTypes(parserResult)
         parsedTypes = parserResult.types
 
         var moduleAndTypeNameCollisions: Set<String> = []
@@ -66,17 +64,6 @@ internal struct ParserResultsComposed {
         let typealiases = Array(unresolvedTypealiases.values)
         typealiases.forEach { alias in
             alias.type = resolveType(typeName: alias.typeName, containingType: alias.parent)
-        }
-
-        /// Map associated types
-        associatedTypes.forEach {
-            guard typeMap[$0.key] == nil else { return }
-            if let globalName = $0.value.type?.globalName,
-               let type = typeMap[globalName] {
-                typeMap[$0.key] = type
-            } else {
-                typeMap[$0.key] = $0.value.type
-            }
         }
 
         types = unifyTypes()
@@ -134,7 +121,7 @@ internal struct ParserResultsComposed {
 
                 if type.localName.contains(".") {
                     resolveExtensionOfNestedType(type)
-                } else if let resolved = resolveGlobalName(for: oldName, containingType: type.parent, unique: typeMap, modules: modules, typealiases: resolvedTypealiases, associatedTypes: associatedTypes)?.name {
+                } else if let resolved = resolveGlobalName(for: oldName, containingType: type.parent, unique: typeMap, modules: modules, typealiases: resolvedTypealiases)?.name {
                     var moduleName: String = ""
                     if let module = type.module {
                         moduleName = "\(module)."
@@ -152,7 +139,7 @@ internal struct ParserResultsComposed {
         // extend all types with their extensions
         parsedTypes.forEach { type in
             let inheritedTypes: [[String]] = type.inheritedTypes.compactMap { inheritedName in
-                if let resolvedGlobalName = resolveGlobalName(for: inheritedName, containingType: type.parent, unique: typeMap, modules: modules, typealiases: resolvedTypealiases, associatedTypes: associatedTypes)?.name {
+                if let resolvedGlobalName = resolveGlobalName(for: inheritedName, containingType: type.parent, unique: typeMap, modules: modules, typealiases: resolvedTypealiases)?.name {
                     return [resolvedGlobalName]
                 }
                 if let baseType = Composer.findBaseType(for: type, name: inheritedName, typesByName: typeMap) {
@@ -211,12 +198,53 @@ internal struct ParserResultsComposed {
         })
     }
 
-    // extract associated types from all types and add them to types
-    private static func extractAssociatedTypes(_ parserResult: FileParserResult) -> [String: AssociatedType] {
-        parserResult.types
-            .compactMap { $0 as? SourceryProtocol }
-            .map { $0.associatedTypes }
-            .flatMap { $0 }.reduce(into: [:]) { $0[$1.key] = $1.value }
+    /// Looks up an associated type declared on `containingType` or any of its inherited protocols.
+    private func associatedType(named name: String, in containingType: Type?) -> AssociatedType? {
+        guard let sourceryProtocol = containingType as? SourceryProtocol else {
+            return nil
+        }
+
+        if sourceryProtocol.typealiases[name] != nil {
+            return nil
+        }
+
+        if let ownAssociatedType = sourceryProtocol.associatedTypes[name] {
+            return ownAssociatedType
+        }
+
+        var visited = Set<String>([sourceryProtocol.globalName])
+        var queue: [SourceryProtocol] = [sourceryProtocol]
+
+        while !queue.isEmpty {
+            let currentProtocol = queue.removeFirst()
+            for inheritedName in currentProtocol.inheritedTypes {
+                guard let baseType = Composer.findBaseType(for: currentProtocol, name: inheritedName, typesByName: typeMap) else {
+                    continue
+                }
+
+                let candidateProtocols: [SourceryProtocol]
+                if let baseProtocol = baseType as? SourceryProtocol {
+                    candidateProtocols = [baseProtocol]
+                } else if let composition = baseType as? ProtocolComposition {
+                    candidateProtocols = composition.composedTypes?.compactMap { $0 as? SourceryProtocol } ?? []
+                } else {
+                    candidateProtocols = []
+                }
+
+                for baseProtocol in candidateProtocols {
+                    guard visited.insert(baseProtocol.globalName).inserted else { continue }
+                    if baseProtocol.typealiases[name] != nil {
+                        continue
+                    }
+                    if let inheritedAssociatedType = baseProtocol.associatedTypes[name] {
+                        return inheritedAssociatedType
+                    }
+                    queue.append(baseProtocol)
+                }
+            }
+        }
+
+        return nil
     }
 
     /// returns typealiases map to their full names, with `resolved` removing intermediate
@@ -263,9 +291,15 @@ internal struct ParserResultsComposed {
         containingType: Type? = nil,
         unique: [String: Type]? = nil,
         modules: [String: [String: Type]],
-        typealiases: [String: Typealias],
-        associatedTypes: [String: AssociatedType]
+        typealiases: [String: Typealias]
     ) -> (name: String, typealias: Typealias?)? {
+        if let associatedType = associatedType(named: type, in: containingType),
+            let actualType = associatedType.type
+        {
+            let typeName = associatedType.typeName ?? TypeName(name: actualType.name)
+            return (name: actualType.globalName, typealias: Typealias(aliasName: type, typeName: typeName))
+        }
+
         // if the type exists for this name and isn't an extension just return it's name
         // if it's extension we need to check if there aren't other options TODO: verify
         if let realType = unique?[type], realType.isExtension == false {
@@ -274,13 +308,6 @@ internal struct ParserResultsComposed {
 
         if let alias = typealiases[type] {
             return (name: alias.type?.globalName ?? alias.typeName.name, typealias: alias)
-        }
-
-        if let associatedType = associatedTypes[type],
-            let actualType = associatedType.type
-        {
-            let typeName = associatedType.typeName ?? TypeName(name: actualType.name)
-            return (name: actualType.globalName, typealias: Typealias(aliasName: type, typeName: typeName))
         }
 
         if let containingType = containingType {
@@ -292,7 +319,7 @@ internal struct ParserResultsComposed {
             while currentContainer != nil, let parentName = currentContainer?.globalName {
                 /// TODO: no parent for sure?
                 /// manually walk the containment tree
-                if let name = resolveGlobalName(for: "\(parentName).\(type)", containingType: nil, unique: unique, modules: modules, typealiases: typealiases, associatedTypes: associatedTypes) {
+                if let name = resolveGlobalName(for: "\(parentName).\(type)", containingType: nil, unique: unique, modules: modules, typealiases: typealiases) {
                     return name
                 }
 
@@ -627,7 +654,12 @@ internal struct ParserResultsComposed {
             }
         }
 
-        if let associatedType = associatedTypes[resolvedIdentifier] {
+        if let associatedType = associatedType(named: resolvedIdentifier, in: containingType)
+            ?? associatedType(named: typeName.unwrappedTypeName, in: containingType) {
+            if let globalName = associatedType.type?.globalName,
+               let mappedType = unique[globalName] {
+                return mappedType
+            }
             return associatedType.type
         }
 
@@ -638,16 +670,13 @@ internal struct ParserResultsComposed {
                                 containingType: Type? = nil) -> TypeName? {
         let unique = typeMap
         let typealiases = resolvedTypealiases
-        let associatedTypes = associatedTypes
 
         var unwrapped = typeName.unwrappedTypeName
         if let generic = typeName.generic {
             unwrapped = generic.name
-        } else if let type = associatedTypes[unwrapped] {
-            unwrapped = type.name
         }
 
-        guard let aliased = resolveGlobalName(for: unwrapped, containingType: containingType, unique: unique, modules: modules, typealiases: typealiases, associatedTypes: associatedTypes) else {
+        guard let aliased = resolveGlobalName(for: unwrapped, containingType: containingType, unique: unique, modules: modules, typealiases: typealiases) else {
             return nil
         }
 
