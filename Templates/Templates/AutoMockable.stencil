@@ -59,7 +59,7 @@ import {{ import }}
 
 {% macro closureReturnTypeName method %}{% if method.isOptionalReturnType %}{{ method.unwrappedReturnTypeName }}?{% else %}{{ method.returnTypeName }}{% endif %}{% endmacro %}
 
-{% macro getTypeName type %}{% if type.actualTypeName %}{{ type.actualTypeName }}{% else %}{{ type.name }}{% endif %}{% endmacro -%}
+{% macro getTypeName type -%}{%- set hasSelf -%}{%- call hasSelfType type.name -%}{%- endset -%}{%- set resolvedTypeName -%}{%- if hasSelf -%}{{ type.name }}{%- elif type.actualTypeName -%}{{ type.actualTypeName }}{%- else -%}{{ type.name }}{%- endif -%}{%- endset -%}{%- call replaceSelf resolvedTypeName -%}{%- endmacro -%}
 
 {% macro throwsSpecifier throwable %}{% if throwable.throws %}throws{% if throwable.throwsTypeName %}({% call getTypeName throwable.throwsTypeName %}){% endif %}{% endif %}{% endmacro -%}
 
@@ -101,7 +101,7 @@ import {{ import }}
     {% endif %}
 
 {% if method.isInitializer %}
-    {% call accessLevel method.accessLevel %}required {{ method.name }} {
+    {% call accessLevel method.accessLevel %}required {% call replaceSelf method.name %} {
         {% if method.isThrowsTypeGeneric %}
         fatalError("Generic typed throws in inits are not fully supported yet")
         {% else %}
@@ -141,7 +141,7 @@ import {{ import }}
 
 {% macro mockSubscript subscript index %}
     //MARK: - Subscript #{{ index }}
-    {% call accessLevel subscript.readAccess %}subscript{% if subscript.isGeneric %}<{% for genericParameter in subscript.genericParameters %}{{ genericParameter.name }}{% if genericParameter.inheritedTypeName %}: {{ genericParameter.inheritedTypeName.name }}{% endif %}{{ ', ' if not forloop.last }}{% endfor %}>{% endif %}({% for parameter in subscript.parameters %}{{ parameter.asSource }}{{ ', ' if not forloop.last }}{% endfor %}) -> {{ subscript.returnTypeName.name }}{% if subscript.genericRequirements|count != 0 %} where {% for requirement in subscript.genericRequirements %}{{ requirement.leftType.name }} {{ requirement.relationshipSyntax }} {{ requirement.rightType.typeName.name }}{{ ', ' if not forloop.last }}{% endfor %}{% endif %} {
+    {% call accessLevel subscript.readAccess %}subscript{% if subscript.isGeneric %}<{% for genericParameter in subscript.genericParameters %}{{ genericParameter.name }}{% if genericParameter.inheritedTypeName %}: {% call replaceSelf genericParameter.inheritedTypeName.name %}{% endif %}{{ ', ' if not forloop.last }}{% endfor %}>{% endif %}({% for parameter in subscript.parameters %}{% call replaceSelf parameter.asSource %}{{ ', ' if not forloop.last }}{% endfor %}) -> {% call replaceSelf subscript.returnTypeName.name %}{% if subscript.genericRequirements|count != 0 %} where {% for requirement in subscript.genericRequirements %}{% call replaceSelf requirement.leftType.name %} {{ requirement.relationshipSyntax }} {% call replaceSelf requirement.rightType.typeName.name %}{{ ', ' if not forloop.last }}{% endfor %}{% endif %} {
         {% if subscript.readAccess %}get{% if subscript.isAsync %} async{% endif %}{% if subscript.throws %} {% call throwsSpecifier subscript %}{% endif %} { fatalError("Subscripts are not fully supported yet") }{% endif %}
         {% if subscript.writeAccess %}set { fatalError("Subscripts are not fully supported yet") }{% endif %}
     }
@@ -254,10 +254,34 @@ import {{ import }}
 
 {% macro underlyingMockedVariableName variable %}underlying{{ variable.name|upperFirstLetter }}{% endmacro %}
 {% macro mockedVariableName variable %}{{ variable.name }}{% endmacro %}
+{% macro replaceSelf typeName -%}{{ typeName | replace:"(?<!`)\bSelf\b(?!`)",mockTypeName,"regex" }}{%- endmacro %}
+{% macro hasSelfType typeName -%}{%- set candidate -%}{{ typeName }}{%- endset -%}{%- set replaced -%}{{ candidate | replace:"(?<!`)\bSelf\b(?!`)","__SOURCERY_SELF__","regex" }}{%- endset -%}{%- if replaced != candidate -%}true{%- endif -%}{%- endmacro %}
+{% macro protocolUsesSelf type -%}
+    {%- for associatedType in type.associatedTypes|sortedValuesByKeys -%}
+        {%- if associatedType.typeName -%}{%- call hasSelfType associatedType.typeName.name -%}{%- endif -%}
+    {%- endfor -%}
+    {%- for variable in type.allVariables|!definedInExtension -%}
+        {%- call hasSelfType variable.typeName.name -%}
+        {%- if variable.throwsTypeName -%}{%- call hasSelfType variable.throwsTypeName.name -%}{%- endif -%}
+    {%- endfor -%}
+    {%- for method in type.allMethods|!definedInExtension -%}
+        {%- if not method.isInitializer -%}{%- call hasSelfType method.returnTypeName.name -%}{%- endif -%}
+        {%- for param in method.parameters -%}{%- call hasSelfType param.typeName.name -%}{%- endfor -%}
+        {%- if method.throwsTypeName -%}{%- call hasSelfType method.throwsTypeName.name -%}{%- endif -%}
+    {%- endfor -%}
+    {%- for subscript in type.allSubscripts|!definedInExtension -%}
+        {%- call hasSelfType subscript.returnTypeName.name -%}
+        {%- for param in subscript.parameters -%}{%- call hasSelfType param.typeName.name -%}{%- endfor -%}
+        {%- if subscript.throwsTypeName -%}{%- call hasSelfType subscript.throwsTypeName.name -%}{%- endif -%}
+        {%- for genericParameter in subscript.genericParameters -%}{%- if genericParameter.inheritedTypeName -%}{%- call hasSelfType genericParameter.inheritedTypeName.name -%}{%- endif -%}{%- endfor -%}
+        {%- for requirement in subscript.genericRequirements -%}{%- call hasSelfType requirement.leftType.name -%}{%- call hasSelfType requirement.rightType.typeName.name -%}{%- endfor -%}
+    {%- endfor -%}
+{%- endmacro %}
 {# Sourcery prints an optional existential `(any P)?` as `any P?`, which is not valid Swift. This puts the parentheses back without touching other optionals like `Any?` or `Int?`. #}
 {% macro wrapOptionalExistentials typeName %}{{ typeName | replace:"any ([\w.]+)\?","(any $1)?","regex" }}{% endmacro %}
 {# Swift does not support closures with implicitly unwrapped optional return value type. That is why existentialVariableTypeName.isNotAllowedToBeImplicitlyUnwrappedOptional should be true in such case #}
 {% macro existentialVariableTypeName typeName isNotAllowedToBeImplicitlyUnwrappedOptional -%}
+    {%- set resolvedTypeName -%}
     {%- if typeName|contains:"<" and typeName|contains:">" -%}
         {{ typeName }}
     {%- elif typeName|contains:"[" and typeName|contains:"]" -%}
@@ -281,6 +305,8 @@ import {{ import }}
     {%- else -%}
         {{ typeName }}
     {%- endif -%}
+    {%- endset -%}
+    {%- call replaceSelf resolvedTypeName -%}
 {%- endmacro %}
 {# Swift does not support closures with variadic parameters of existential types as arguments. That is why existentialClosureVariableTypeName.isVariadic should be false when typeName is a closure #}
 {% macro existentialClosureVariableTypeName typeName isVariadic keepInout -%}
@@ -291,6 +317,7 @@ import {{ import }}
             {{ typeName | replace:"inout ","" }}
         {%- endif -%}
     {% endset %}
+    {%- set resolvedTypeName -%}
     {%- if typeName|contains:"[" and typeName|contains:"]" -%}
         {{ name }}
     {%- elif typeName|contains:"any " and typeName|contains:"!" -%}
@@ -312,6 +339,8 @@ import {{ import }}
     {%- else -%}
         {{ name|replace:"some ","any " }}
     {%- endif -%}
+    {%- endset -%}
+    {%- call replaceSelf resolvedTypeName -%}
 {%- endmacro %}
 {# Swift does not support tuples with variadic parameters. That is why existentialClosureVariableTypeName.isVariadic should be false when typeName is a closure #}
 {% macro existentialClosureTupleVariableTypeName typeName isVariadic keepInout -%}
@@ -322,6 +351,7 @@ import {{ import }}
             {{ typeName | replace:"inout ","" }}
         {%- endif -%}
     {% endset %}
+    {%- set resolvedTypeName -%}
     {%- if typeName|contains:"[" and typeName|contains:"]" -%}
         {{ name }}
     {%- elif typeName|contains:"any " and typeName|contains:"!" -%}
@@ -341,8 +371,11 @@ import {{ import }}
     {%- else -%}
         {{ name|replace:"some ","any " }}
     {%- endif -%}
+    {%- endset -%}
+    {%- call replaceSelf resolvedTypeName -%}
 {%- endmacro %}
 {% macro existentialParameterTypeName typeName isVariadic -%}
+    {%- set resolvedTypeName -%}
     {%- if typeName|contains:"[" and typeName|contains:"]" -%}
         {{ typeName }}
     {%- elif typeName|contains:"any " and typeName|contains:"?," and typeName|contains:">?" -%}
@@ -366,19 +399,20 @@ import {{ import }}
     {%- else -%}
         {{ typeName }}
     {%- endif -%}
+    {%- endset -%}
+    {%- call replaceSelf resolvedTypeName -%}
 {%- endmacro %}
 {% macro methodName method %}func {{ method.shortName}}({%- for param in method.parameters %}{% if param.argumentLabel == nil %}_ {% if not param.name == "" %}{{ param.name }}{% else %}arg{{ param.index }}{% endif %}{%elif param.argumentLabel == param.name%}{{ param.name }}{%else%}{{ param.argumentLabel }} {{ param.name }}{% endif %}: {% if param.typeName.isClosure and param.typeName.closure.parameters.count > 1 %}({% endif %}{% call existentialParameterTypeName param.typeName param.isVariadic %}{% if param.typeName.isClosure and param.typeName.closure.parameters.count > 1 %}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor -%}){% endmacro %}
 
 {% macro extractProtocolCompositionFromAssociatedTypes type -%}
-    {%- if type.associatedTypes|sortedValuesByKeys|count > 0 -%}
-    <
+    {%- set genericParams -%}
     {%- for associatedType in type.associatedTypes|sortedValuesByKeys -%}
-    {% if associatedType.type.kind != nil and associatedType.type.kind|contains:"protocol" %}
+    {% if associatedType.type.kind != nil and associatedType.type.kind|contains:"protocol" and associatedType.typeName.name != "Self" %}
     {{ associatedType.name }}: {{ associatedType.typeName }},
     {%- endif -%}
     {%- endfor -%}
-    >
-    {%- endif -%}
+    {%- endset -%}
+    {%- if genericParams|isEmpty == false -%}<{{ genericParams }}>{%- endif -%}
 {%- endmacro %}
 
 {%- macro extractProtocolRequirementsFromAssociatedTypes associatedTypes -%}
@@ -411,10 +445,14 @@ import {{ import }}
 {%- endmacro %}
 
 {% for type in types.protocols where type.based.AutoMockable or type|annotated:"AutoMockable" %}{% if type.name != "AutoMockable" %}
-{% call accessLevel type.accessLevel %}class {{ type.name }}Mock{% set generics %}{% call extractProtocolCompositionFromAssociatedTypes type %}{% endset %}{{ generics | replace:",>",">"}}: {{ type.name }}{% call extractRequiredProtocolConformance type %} {%- set requirements -%}{% call extractProtocolRequirementsFromType type %}{%- endset -%} {{ requirements|replace:",{","{"|replace:"{"," {" }}
+{%- set mockTypeName %}{{ type.name }}Mock{% endset -%}
+{%- set usesSelf %}{% call protocolUsesSelf type %}{% endset -%}
+{% call accessLevel type.accessLevel %}{% if usesSelf %}final {% endif %}class {{ type.name }}Mock{% set generics %}{% call extractProtocolCompositionFromAssociatedTypes type %}{% endset %}{{ generics | replace:",>",">"}}: {{ type.name }}{% call extractRequiredProtocolConformance type %} {%- set requirements -%}{% call extractProtocolRequirementsFromType type %}{%- endset -%} {{ requirements|replace:",{","{"|replace:"{"," {" }}
 {% for associatedType in type.associatedTypes|sortedValuesByKeys %}
-    {% if associatedType.type.kind == nil or not associatedType.type.kind|contains:"protocol" %}
-    typealias {{ associatedType.name }} = {% if associatedType.type != nil %}{{ associatedType.type.name }}{% elif associatedType.typeName != nil %}{{ associatedType.typeName.name }}{% else %}Any{% endif %}
+    {% if associatedType.typeName != nil and associatedType.typeName.name == "Self" %}
+    typealias {{ associatedType.name }} = {{ mockTypeName }}
+    {% elif associatedType.type.kind == nil or not associatedType.type.kind|contains:"protocol" %}
+    typealias {{ associatedType.name }} = {% if associatedType.type != nil %}{{ associatedType.type.name }}{% elif associatedType.typeName != nil %}{% call replaceSelf associatedType.typeName.name %}{% else %}Any{% endif %}
     {% endif %}
 {% endfor %}
 
