@@ -527,6 +527,7 @@ extension Sourcery {
         Log.info("Generating code...")
         status = ""
         fileAnnotatedContent.removeAll()
+        var didModifyProject = false
 
         if output.isDirectory {
             try allTemplates.forEach { template in
@@ -539,7 +540,7 @@ extension Sourcery {
 
                 if !isDryRun, !willSkipResultFile, let linkTo = output.linkTo {
                     linkTo.targets.forEach { target in
-                        link(outputPath, to: linkTo, target: target)
+                        didModifyProject = link(outputPath, to: linkTo, target: target) || didModifyProject
                     }
                 }
             }
@@ -558,7 +559,7 @@ extension Sourcery {
 
             if !isDryRun, !willSkipResultFile, let linkTo = output.linkTo {
                 linkTo.targets.forEach { target in
-                    link(output.path, to: linkTo, target: target)
+                    didModifyProject = link(output.path, to: linkTo, target: target) || didModifyProject
                 }
             }
         }
@@ -571,12 +572,12 @@ extension Sourcery {
 
             if !isDryRun, !willSkipResultFile, let linkTo = output.linkTo {
                 linkTo.targets.forEach { target in
-                    link(path, to: linkTo, target: target)
+                    didModifyProject = link(path, to: linkTo, target: target) || didModifyProject
                 }
             }
         }
 
-        if !isDryRun, let linkTo = output.linkTo {
+        if !isDryRun, didModifyProject, let linkTo = output.linkTo {
             try linkTo.project.writePBXProj(path: linkTo.projectPath, outputSettings: .init())
         }
 
@@ -628,23 +629,25 @@ extension Sourcery {
         }
     }
 
-    private func link(_ output: Path, to linkTo: Output.LinkTo, target targetName: String) {
+    private func link(_ output: Path, to linkTo: Output.LinkTo, target targetName: String) -> Bool {
         guard let target = linkTo.project.target(named: targetName) else {
             Log.warning("Unable to find target \(targetName)")
-            return
+            return false
         }
 
         let sourceRoot = linkTo.projectPath.parent()
 
-        guard let fileGroup = linkTo.project.createGroupIfNeeded(named: linkTo.group, sourceRoot: sourceRoot) else {
+        guard let (fileGroup, didCreateGroup) = linkTo.project.createGroupIfNeeded(named: linkTo.group, sourceRoot: sourceRoot) else {
             Log.warning("Unable to create group \(String(describing: linkTo.group))")
-            return
+            return false
         }
 
         do {
-            try linkTo.project.addSourceFile(at: output, toGroup: fileGroup, target: target, sourceRoot: sourceRoot)
+            let didAddSourceFile = try linkTo.project.addSourceFile(at: output, toGroup: fileGroup, target: target, sourceRoot: sourceRoot)
+            return didCreateGroup || didAddSourceFile
         } catch {
             Log.warning("Failed to link file at \(output) to \(linkTo.projectPath). \(error)")
+            return didCreateGroup
         }
     }
 
