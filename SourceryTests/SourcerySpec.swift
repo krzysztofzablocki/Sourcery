@@ -1483,6 +1483,258 @@ class SourcerySpecTests: QuickSpec {
                         expect(paths.contains(outputDir + "Generated/FooBarBaz.generated.swift")).to(beTrue())
                     }.toNot(throwError())
                 }
+
+                context("with temporary project copy") {
+                    var tempProjectDir: Path!
+                    var tempProjectFilePath: Path!
+                    var tempPbxprojPath: Path!
+                    var generatedDir: Path!
+                    var sourceFilePath: Path!
+
+                    func copyTestProject() throws {
+                        tempProjectDir = outputDir + "Project"
+                        tempProjectFilePath = tempProjectDir + "TestProject.xcodeproj"
+                        tempPbxprojPath = tempProjectFilePath + "project.pbxproj"
+                        generatedDir = outputDir + "GeneratedOutput"
+                        sourceFilePath = outputDir + "Source.swift"
+                        try tempProjectDir.mkpath()
+                        try generatedDir.mkpath()
+                        try projectFilePath.copy(tempProjectFilePath)
+                        update(code: "class Foo {}", in: sourceFilePath)
+                    }
+
+                    func fileModificationDate(at path: Path) throws -> Date? {
+                        let attr = try FileManager.default.attributesOfItem(atPath: path.string)
+                        return attr[.modificationDate] as? Date
+                    }
+
+                    func setOlderModificationDate(at path: Path) throws -> Date {
+                        let olderDate = Date(timeIntervalSince1970: 1_700_000_000)
+                        try FileManager.default.setAttributes([.modificationDate: olderDate], ofItemAtPath: path.string)
+                        return try fileModificationDate(at: path) ?? olderDate
+                    }
+
+                    func makeOutput(targets: [String] = ["TestProject"], group: String? = nil) throws -> Output {
+                        var linkDict: [String: Any] = [
+                            "project": "TestProject.xcodeproj",
+                            "targets": targets
+                        ]
+                        if let group = group {
+                            linkDict["group"] = group
+                        }
+                        return try Output(dict: [
+                            "path": generatedDir.string,
+                            "link": linkDict
+                        ], relativePath: tempProjectDir)
+                    }
+
+                    func targetSourceFiles(named targetName: String) throws -> [Path] {
+                        let project = try XcodeProj(path: tempProjectFilePath)
+                        guard let target = project.target(named: targetName) else {
+                            return []
+                        }
+                        return project.sourceFilesPaths(target: target, sourceRoot: tempProjectDir)
+                    }
+
+                    func addSecondTarget(named targetName: String) throws {
+                        let project = try XcodeProj(path: tempProjectFilePath)
+                        let sourcesBuildPhase = PBXSourcesBuildPhase()
+                        project.pbxproj.add(object: sourcesBuildPhase)
+                        let secondTarget = PBXNativeTarget(
+                            name: targetName,
+                            buildPhases: [sourcesBuildPhase],
+                            productType: .application
+                        )
+                        project.pbxproj.add(object: secondTarget)
+                        try project.pbxproj.rootProject()?.targets.append(secondTarget)
+                        try project.writePBXProj(path: tempProjectFilePath, outputSettings: .init())
+                    }
+
+                    beforeEach {
+                        expect { try copyTestProject() }.toNot(throwError())
+                    }
+
+                    it("does not overwrite pbxproj when generated file is already linked") {
+                        let testTemplate = outputDir + "First.stencil"
+                        update(code: "// {% for type in types.all %}{{ type.name }}{% endfor %}", in: testTemplate)
+
+                        expect {
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+                            expect(try targetSourceFiles(named: "TestProject")).to(contain(generatedDir + "First.generated.swift"))
+
+                            let beforeModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).to(equal(beforeModDate))
+                        }.toNot(throwError())
+                    }
+
+                    it("writes pbxproj when linking a new generated file") {
+                        let firstTemplate = outputDir + "First.stencil"
+                        let secondTemplate = outputDir + "Second.stencil"
+                        update(code: "// first", in: firstTemplate)
+                        update(code: "// second", in: secondTemplate)
+
+                        expect {
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [firstTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            let beforeModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [secondTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).toNot(equal(beforeModDate))
+                            let files = try targetSourceFiles(named: "TestProject")
+                            expect(files).to(contain(generatedDir + "First.generated.swift"))
+                            expect(files).to(contain(generatedDir + "Second.generated.swift"))
+                        }.toNot(throwError())
+                    }
+
+                    it("writes pbxproj when linking an already linked file to an additional target") {
+                        let testTemplate = outputDir + "First.stencil"
+                        update(code: "// first", in: testTemplate)
+
+                        expect {
+                            try addSecondTarget(named: "SecondTarget")
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(targets: ["TestProject"]),
+                                baseIndentation: 0
+                            )
+                            expect(try targetSourceFiles(named: "TestProject")).to(contain(generatedDir + "First.generated.swift"))
+                            expect(try targetSourceFiles(named: "SecondTarget")).toNot(contain(generatedDir + "First.generated.swift"))
+
+                            let beforeAddTargetModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(targets: ["TestProject", "SecondTarget"]),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).toNot(equal(beforeAddTargetModDate))
+                            expect(try targetSourceFiles(named: "TestProject").filter { $0 == generatedDir + "First.generated.swift" }).to(haveCount(1))
+                            expect(try targetSourceFiles(named: "SecondTarget").filter { $0 == generatedDir + "First.generated.swift" }).to(haveCount(1))
+
+                            let beforeRepeatModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(targets: ["TestProject", "SecondTarget"]),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).to(equal(beforeRepeatModDate))
+                        }.toNot(throwError())
+                    }
+
+                    it("writes pbxproj when creating a new group and skips overwrite afterwards") {
+                        let testTemplate = outputDir + "First.stencil"
+                        update(code: "// first", in: testTemplate)
+
+                        expect {
+                            let beforeCreateModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(group: "TestProject/Generated"),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).toNot(equal(beforeCreateModDate))
+                            let project = try XcodeProj(path: tempProjectFilePath)
+                            let testProjectGroup = try project.pbxproj.rootGroup()?.children.first { $0.path == "TestProject" } as? PBXGroup
+                            expect(testProjectGroup?.children.contains { $0.name == "Generated" || $0.path == "Generated" }).to(beTrue())
+
+                            let beforeRepeatModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [testTemplate]),
+                                output: makeOutput(group: "TestProject/Generated"),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).to(equal(beforeRepeatModDate))
+                        }.toNot(throwError())
+                    }
+
+                    it("writes pbxproj for mixed batch without duplicating existing file") {
+                        let firstTemplate = outputDir + "First.stencil"
+                        let secondTemplate = outputDir + "Second.stencil"
+                        update(code: "// first", in: firstTemplate)
+                        update(code: "// second", in: secondTemplate)
+
+                        expect {
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [firstTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            let beforeModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [firstTemplate, secondTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).toNot(equal(beforeModDate))
+                            let files = try targetSourceFiles(named: "TestProject")
+                            expect(files.filter { $0 == generatedDir + "First.generated.swift" }).to(haveCount(1))
+                            expect(files.filter { $0 == generatedDir + "Second.generated.swift" }).to(haveCount(1))
+                            let project = try XcodeProj(path: tempProjectFilePath)
+                            let firstRefs = project.pbxproj.fileReferences.filter { $0.name == "First.generated.swift" }
+                            expect(firstRefs).to(haveCount(1))
+                        }.toNot(throwError())
+                    }
+
+                    it("does not overwrite pbxproj when all generated files are pruned") {
+                        let emptyTemplate = outputDir + "Empty.stencil"
+                        update(code: "", in: emptyTemplate)
+
+                        expect {
+                            let beforeModDate = try setOlderModificationDate(at: tempPbxprojPath)
+
+                            _ = try Sourcery(cacheDisabled: true, prune: true).processFiles(
+                                .sources(Paths(include: [sourceFilePath])),
+                                usingTemplates: Paths(include: [emptyTemplate]),
+                                output: makeOutput(),
+                                baseIndentation: 0
+                            )
+
+                            expect(try fileModificationDate(at: tempPbxprojPath)).to(equal(beforeModDate))
+                        }.toNot(throwError())
+                    }
+                }
             }
 #endif
         }

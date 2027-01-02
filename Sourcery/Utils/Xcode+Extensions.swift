@@ -42,18 +42,27 @@ extension XcodeProj {
         }
     }
 
-    func addSourceFile(at filePath: Path, toGroup: PBXGroup, target: PBXTarget, sourceRoot: Path) throws {
-        let fileReference = try toGroup.addFile(at: filePath, sourceRoot: sourceRoot)
-        let file = PBXBuildFile(file: fileReference, product: nil, settings: nil)
-
-        guard let fileElement = file.file, let sourcePhase = try target.sourcesBuildPhase() else {
+    func addSourceFile(at filePath: Path, toGroup: PBXGroup, target: PBXTarget, sourceRoot: Path) throws -> Bool {
+        guard let sourcePhase = try target.sourcesBuildPhase() else {
             throw UnableToAddSourceFile(targetName: target.name, path: filePath.string)
         }
-        let buildFile = try sourcePhase.add(file: fileElement)
+
+        let fileReferencesCount = pbxproj.fileReferences.count
+        let groupChildrenCount = toGroup.children.count
+        let buildFilesCount = pbxproj.buildFiles.count
+        let sourcePhaseFilesCount = sourcePhase.files?.count
+
+        let fileReference = try toGroup.addFile(at: filePath, sourceRoot: sourceRoot)
+        let buildFile = try sourcePhase.add(file: fileReference)
         pbxproj.add(object: buildFile)
+
+        return pbxproj.fileReferences.count != fileReferencesCount
+            || toGroup.children.count != groupChildrenCount
+            || pbxproj.buildFiles.count != buildFilesCount
+            || sourcePhase.files?.count != sourcePhaseFilesCount
     }
 
-    func createGroupIfNeeded(named group: String? = nil, sourceRoot: Path) -> PBXGroup? {
+    func createGroupIfNeeded(named group: String? = nil, sourceRoot: Path) -> (group: PBXGroup, created: Bool)? {
 
         guard let rootGroup = rootGroup else {
             Log.warning("Unable to find rootGroup for the project")
@@ -61,7 +70,7 @@ extension XcodeProj {
         }
 
         guard let group = group else {
-            return rootGroup
+            return (rootGroup, false)
         }
 
         var fileGroup: PBXGroup = rootGroup
@@ -90,18 +99,21 @@ extension XcodeProj {
             groupName = group
         }
 
+        var didCreateGroup = false
         if let groupName = groupName {
             do {
-                if let addedGroup = addGroup(named: groupName, to: parentGroup),
-                   let groupPath = fullPath(fileElement: addedGroup, sourceRoot: sourceRoot) {
-                    fileGroup = addedGroup
-                    try groupPath.mkpath()
+                if let addedGroup = addGroup(named: groupName, to: parentGroup) {
+                    didCreateGroup = true
+                    if let groupPath = fullPath(fileElement: addedGroup, sourceRoot: sourceRoot) {
+                        fileGroup = addedGroup
+                        try groupPath.mkpath()
+                    }
                 }
             } catch {
                 Log.warning("Failed to create a folder for group '\(fileGroup.name ?? "")'. \(error)")
             }
         }
-        return fileGroup
+        return (fileGroup, didCreateGroup)
     }
 
 }
