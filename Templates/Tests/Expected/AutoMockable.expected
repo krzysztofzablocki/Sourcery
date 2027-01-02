@@ -602,6 +602,19 @@ class AnyProtocolWithOptionalsMock: AnyProtocolWithOptionals {
 
 
 }
+final class AssociatedSelfProtocolMock: AssociatedSelfProtocol {
+    typealias Alias = AssociatedSelfProtocolMock
+
+
+    var alias: Alias {
+        get { return underlyingAlias }
+        set(value) { underlyingAlias = value }
+    }
+    var underlyingAlias: (Alias)!
+
+
+
+}
 class AsyncProtocolMock: AsyncProtocol {
 
 
@@ -1224,6 +1237,18 @@ class ImplicitlyUnwrappedOptionalReturnValueProtocolMock: ImplicitlyUnwrappedOpt
 
 
 }
+final class InheritedSelfProtocolMock: InheritedSelfProtocol {
+
+
+    var parentCopy: InheritedSelfProtocolMock {
+        get { return underlyingParentCopy }
+        set(value) { underlyingParentCopy = value }
+    }
+    var underlyingParentCopy: (InheritedSelfProtocolMock)!
+
+
+
+}
 class InitializationProtocolMock: InitializationProtocol {
 
 
@@ -1714,6 +1739,218 @@ class SameShortMethodNamesProtocolMock: SameShortMethodNamesProtocol {
         startPlaneStringOfModelStringVoidReceivedInvocations.append((plane: plane, model: model))
         startPlaneStringOfModelStringVoidClosure?(plane, model)
     }
+
+
+}
+final class SelfErrorProtocolMock: SelfErrorProtocol {
+
+
+    var failingValueCallsCount = 0
+    var failingValueCalled: Bool {
+        return failingValueCallsCount > 0
+    }
+
+    var failingValue: Int {
+        get throws(SelfErrorProtocolMock) {
+            failingValueCallsCount += 1
+            if let error = failingValueThrowableError {
+                throw error
+            }
+            if let failingValueClosure = failingValueClosure {
+                return try failingValueClosure()
+            } else {
+                return underlyingFailingValue
+            }
+        }
+    }
+    var underlyingFailingValue: Int!
+    var failingValueThrowableError: (SelfErrorProtocolMock)?
+    var failingValueClosure: (() throws(SelfErrorProtocolMock) -> Int)?
+
+
+    //MARK: - fail
+
+    var failVoidThrowableError: (SelfErrorProtocolMock)?
+    var failVoidCallsCount = 0
+    var failVoidCalled: Bool {
+        return failVoidCallsCount > 0
+    }
+    var failVoidClosure: (() throws(SelfErrorProtocolMock) -> Void)?
+
+    func fail() throws(SelfErrorProtocolMock) {
+        failVoidCallsCount += 1
+        if let error = failVoidThrowableError {
+            throw error
+        }
+        try failVoidClosure?()
+    }
+
+
+}
+final class SelfProtocolMock: SelfProtocol {
+
+
+    private final class LockedValue<Value>: @unchecked Sendable {
+        private let lock = NSRecursiveLock()
+        private var value: Value
+
+        init(_ value: Value) { self.value = value }
+
+        func read() -> Value { lock.withLock { value } }
+        func write(_ newValue: Value) { lock.withLock { value = newValue } }
+        func increment() where Value == Int { lock.withLock { value += 1 } }
+    }
+
+    var copy: SelfProtocolMock {
+        get { return underlyingCopy }
+        set(value) { underlyingCopy = value }
+    }
+    var underlyingCopy: (SelfProtocolMock)!
+    var optionalCopy: SelfProtocolMock?
+    var copies: [SelfProtocolMock] = []
+    var asyncCopyCallsCount = 0
+    var asyncCopyCalled: Bool {
+        return asyncCopyCallsCount > 0
+    }
+
+    var asyncCopy: SelfProtocolMock {
+        get async {
+            asyncCopyCallsCount += 1
+            if let asyncCopyClosure = asyncCopyClosure {
+                return await asyncCopyClosure()
+            } else {
+                return underlyingAsyncCopy
+            }
+        }
+    }
+    var underlyingAsyncCopy: SelfProtocolMock!
+    var asyncCopyClosure: (() async -> SelfProtocolMock)?
+    var throwingCopyCallsCount = 0
+    var throwingCopyCalled: Bool {
+        return throwingCopyCallsCount > 0
+    }
+
+    var throwingCopy: SelfProtocolMock {
+        get throws {
+            throwingCopyCallsCount += 1
+            if let error = throwingCopyThrowableError {
+                throw error
+            }
+            if let throwingCopyClosure = throwingCopyClosure {
+                return try throwingCopyClosure()
+            } else {
+                return underlyingThrowingCopy
+            }
+        }
+    }
+    var underlyingThrowingCopy: SelfProtocolMock!
+    var throwingCopyThrowableError: Error?
+    var throwingCopyClosure: (() throws -> SelfProtocolMock)?
+    static var shared: SelfProtocolMock {
+        get { return underlyingShared }
+        set(value) { underlyingShared = value }
+    }
+    private static let _underlyingShared = LockedValue<(SelfProtocolMock)?>(nil)
+    static var underlyingShared: (SelfProtocolMock)! {
+        get { _underlyingShared.read() }
+        set { _underlyingShared.write(newValue) }
+    }
+
+    static func reset()
+    {
+        underlyingShared = nil
+
+    }
+
+    //MARK: - init
+
+    var initInitialSelfSelfProtocolReceivedInitial: (SelfProtocolMock)?
+    var initInitialSelfSelfProtocolReceivedInvocations: [(SelfProtocolMock)] = []
+    var initInitialSelfSelfProtocolClosure: ((SelfProtocolMock) -> Void)?
+
+    required init(initial: SelfProtocolMock) {
+        initInitialSelfSelfProtocolReceivedInitial = initial
+        initInitialSelfSelfProtocolReceivedInvocations.append(initial)
+        initInitialSelfSelfProtocolClosure?(initial)
+    }
+    //MARK: - clone
+
+    var cloneSelfProtocolCallsCount = 0
+    var cloneSelfProtocolCalled: Bool {
+        return cloneSelfProtocolCallsCount > 0
+    }
+    var cloneSelfProtocolReturnValue: SelfProtocolMock!
+    var cloneSelfProtocolClosure: (() -> SelfProtocolMock)?
+
+    func clone() -> SelfProtocolMock {
+        cloneSelfProtocolCallsCount += 1
+        if let cloneSelfProtocolClosure = cloneSelfProtocolClosure {
+            return cloneSelfProtocolClosure()
+        } else {
+            return cloneSelfProtocolReturnValue
+        }
+    }
+
+    //MARK: - accept
+
+    var acceptOtherSelfVoidCallsCount = 0
+    var acceptOtherSelfVoidCalled: Bool {
+        return acceptOtherSelfVoidCallsCount > 0
+    }
+    var acceptOtherSelfVoidReceivedOther: (SelfProtocolMock)?
+    var acceptOtherSelfVoidReceivedInvocations: [(SelfProtocolMock)] = []
+    var acceptOtherSelfVoidClosure: ((SelfProtocolMock) -> Void)?
+
+    func accept(_ other: SelfProtocolMock) {
+        acceptOtherSelfVoidCallsCount += 1
+        acceptOtherSelfVoidReceivedOther = other
+        acceptOtherSelfVoidReceivedInvocations.append(other)
+        acceptOtherSelfVoidClosure?(other)
+    }
+
+    //MARK: - transform
+
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolCallsCount = 0
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolCalled: Bool {
+        return transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolCallsCount > 0
+    }
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReceivedArguments: (other: SelfProtocolMock, handler: (SelfProtocolMock) -> SelfProtocolMock?)?
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReceivedInvocations: [(other: SelfProtocolMock, handler: (SelfProtocolMock) -> SelfProtocolMock?)] = []
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReturnValue: SelfProtocolMock!
+    var transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolClosure: ((SelfProtocolMock, @escaping (SelfProtocolMock) -> SelfProtocolMock?) -> SelfProtocolMock)?
+
+    func transform(_ other: SelfProtocolMock, using handler: @escaping (SelfProtocolMock) -> SelfProtocolMock?) -> SelfProtocolMock {
+        transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolCallsCount += 1
+        transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReceivedArguments = (other: other, handler: handler)
+        transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReceivedInvocations.append((other: other, handler: handler))
+        if let transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolClosure = transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolClosure {
+            return transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolClosure(other, handler)
+        } else {
+            return transformOtherSelfUsingHandlerEscapingSelfSelfSelfProtocolReturnValue
+        }
+    }
+
+
+    //MARK: - Subscript #1
+    subscript(other: SelfProtocolMock) -> SelfProtocolMock {
+        get { fatalError("Subscripts are not fully supported yet") }
+        set { fatalError("Subscripts are not fully supported yet") }
+    }
+}
+class SelfieProtocolMock: SelfieProtocol {
+
+
+    var selfie: Selfie {
+        get { return underlyingSelfie }
+        set(value) { underlyingSelfie = value }
+    }
+    var underlyingSelfie: (Selfie)!
+    var mySelf: MySelf {
+        get { return underlyingMySelf }
+        set(value) { underlyingMySelf = value }
+    }
+    var underlyingMySelf: (MySelf)!
+
 
 
 }

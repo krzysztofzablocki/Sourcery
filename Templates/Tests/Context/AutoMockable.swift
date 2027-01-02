@@ -381,3 +381,41 @@ struct CollisionAssocType {
 
 // sourcery: AutoMockable
 protocol ProtocolWithAssociatedTypeCollision: Sendable {}
+
+protocol Selfie {}
+protocol MySelf {}
+
+protocol SelfieProtocol: AutoMockable {
+    var selfie: Selfie { get }
+    var mySelf: MySelf { get }
+}
+
+protocol SelfProtocol: AutoMockable {
+    init(initial: Self)
+    var copy: Self { get }
+    var optionalCopy: Self? { get set }
+    var copies: [Self] { get }
+    var asyncCopy: Self { get async }
+    var throwingCopy: Self { get throws }
+    static var shared: Self { get }
+    func clone() -> Self
+    func accept(_ other: Self)
+    func transform(_ other: Self, using handler: @escaping (Self) -> Self?) -> Self
+    subscript(other: Self) -> Self { get set }
+}
+
+protocol SelfErrorProtocol: Error, AutoMockable {
+    var failingValue: Int { get throws(Self) }
+    func fail() throws(Self)
+}
+
+protocol AssociatedSelfProtocol: AutoMockable {
+    associatedtype Alias = Self
+    var alias: Alias { get }
+}
+
+protocol BaseSelfProtocol {
+    var parentCopy: Self { get }
+}
+
+protocol InheritedSelfProtocol: BaseSelfProtocol, AutoMockable {}
